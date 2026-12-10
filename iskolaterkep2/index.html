@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Iskolatérkép – magyarországi iskolák és felvételi körzeteik</title>
+  <meta name="description" content="Az összes magyarországi iskola térképen, a kötelező felvételt biztosító általános iskolák felvételi körzeteivel. Szűrés fenntartó, évfolyam és iskolatípus szerint.">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:title" content="Iskolatérkép">
+  <meta property="og:description" content="Magyarország összes iskolája térképen, az általános iskolák felvételi körzeteivel. Szűrés fenntartó, évfolyam és iskolatípus szerint.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="data/schools.json" as="fetch" crossorigin>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Iskolatérkép – kezdőnézet">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h20v20H2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.7 2v20M15.3 2v20M2 8.7h20M2 15.3h20" stroke="currentColor" stroke-width="1"/><path d="M8.7 8.7h6.6v6.6H8.7z" fill="currentColor"/></svg>
+        <span>Iskolatérkép</span>
+      </a>
+      <button id="openPanel" class="topbar-btn" type="button" aria-controls="panel" aria-expanded="false">
+        Keresés és szűrők<span id="filterBadge" class="badge" hidden></span>
+      </button>
+    </header>
+
+    <aside id="panel" class="panel" aria-label="Keresés és szűrők">
+      <div class="panel-head">
+        <a class="brand brand--panel" href="./" aria-label="Iskolatérkép – kezdőnézet">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h20v20H2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.7 2v20M15.3 2v20M2 8.7h20M2 15.3h20" stroke="currentColor" stroke-width="1"/><path d="M8.7 8.7h6.6v6.6H8.7z" fill="currentColor"/></svg>
+          <span>Iskolatérkép</span>
+        </a>
+        <button id="minPanel" class="icon-btn panel-min" type="button" aria-label="Keresés és szűrők összecsukása" title="Összecsukás">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <button id="closePanel" class="icon-btn panel-close" type="button" aria-label="Szűrők bezárása">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+      <p class="lede">Magyarország összes iskolája. Kattints iskolákra a körzetük utcáiért (egyszerre hatot is összevethetsz), vagy a térkép bármely pontjára, hogy lásd, melyik körzetbe esik.</p>
+
+      <div class="search">
+        <label for="q" class="visually-hidden">Iskola, település vagy OM-azonosító keresése</label>
+        <input id="q" type="search" placeholder="Iskola, település vagy OM-azonosító" autocomplete="off" spellcheck="false"
+               role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+        <ul id="results" class="results" role="listbox" aria-label="Találatok" hidden></ul>
+      </div>
+
+      <section class="filter" aria-labelledby="h-cat">
+        <h2 id="h-cat">Fenntartó</h2>
+        <div id="cats" class="rows"></div>
+      </section>
+
+      <section class="filter" aria-labelledby="h-grade">
+        <h2 id="h-grade">Évfolyamok</h2>
+        <p class="hint">Csak azok az iskolák maradnak, ahol minden kijelölt évfolyam megvan.</p>
+        <div id="grades" class="grades" role="group" aria-labelledby="h-grade"></div>
+        <div id="presets" class="presets" role="group" aria-label="Gyakori évfolyam-kombinációk"></div>
+      </section>
+
+      <section class="filter" aria-labelledby="h-type">
+        <h2 id="h-type">Iskolatípus</h2>
+        <div id="types" class="rows"></div>
+      </section>
+
+      <section class="filter filter--last">
+        <label class="switch">
+          <input type="checkbox" id="onlyKorzet">
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>Csak a körzetes, kötelező felvételt biztosító iskolák</span>
+        </label>
+      </section>
+
+      <div class="panel-foot">
+        <p id="count" class="count" aria-live="polite"></p>
+        <button id="reset" class="text-btn" type="button">Szűrők visszaállítása</button>
+        <button id="donePanel" class="done-btn" type="button">Kész</button>
+      </div>
+      <div class="credits">
+        <p id="dataNote"></p>
+        <p>Térkép: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-közreműködők</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a></p>
+        <p><a href="#modszertan" id="aboutLink">Hogyan készült a térkép?</a></p>
+      </div>
+    </aside>
+
+    <main id="map" class="map" aria-label="Iskolák térképe"></main>
+    <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <section id="detail" class="detail" aria-label="Kijelölt iskolák" hidden>
+      <div class="d-head">
+        <h2 class="d-headtitle">Kijelölt iskolák <span id="selCount" class="d-count"></span></h2>
+        <button id="clearSel" class="text-btn" type="button">Összes törlése</button>
+        <button id="minDetail" class="icon-btn" type="button" aria-label="Kijelölt iskolák listájának összecsukása" title="Összecsukás">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+      <div id="selList" class="sel-list"></div>
+    </section>
+    <button id="detailTab" class="dock-tab dock-right" type="button" aria-label="Kijelölt iskolák megnyitása" hidden></button>
+    <button id="panelTab" class="dock-tab dock-left" type="button" aria-label="Keresés és szűrők megnyitása" title="Keresés és szűrők" hidden>
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h20v20H2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.7 2v20M15.3 2v20M2 8.7h20M2 15.3h20" stroke="currentColor" stroke-width="1"/><path d="M8.7 8.7h6.6v6.6H8.7z" fill="currentColor"/></svg>
+      <span id="panelTabBadge" class="badge" hidden></span>
+    </button>
+
+    <dialog id="about" class="about">
+      <form method="dialog"><button class="icon-btn about-close" aria-label="Bezárás"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2"/></svg></button></form>
+      <h2>Hogyan készült a térkép?</h2>
+      <div id="aboutBody"></div>
+    </dialog>
+  </div>
+  <noscript><p class="noscript">A térkép használatához engedélyezd a JavaScriptet.</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
